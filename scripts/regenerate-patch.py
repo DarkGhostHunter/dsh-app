@@ -50,10 +50,13 @@ EDITS = [
     ('apps/desktop/scripts/desktop-build-paths.d.mts',
      "  readonly platform: 'darwin' | 'win32'",
      "  readonly platform: 'darwin' | 'win32' | 'linux'"),
-    ('apps/desktop/scripts/desktop-auto-update-environment.mjs',
+    # Since 0.2.3-alpha.1 the auto-update environment lives in the
+    # desktop-publisher workspace package; the desktop typecheck imports
+    # DesktopAutoUpdateTarget from it, so linux-x64 must widen both halves.
+    ('apps/desktop-publisher/src/desktop-auto-update-environment.mjs',
      "const UPDATE_TARGETS = new Set(['mac-arm64', 'mac-x64', 'win-x64'])",
      "const UPDATE_TARGETS = new Set(['mac-arm64', 'mac-x64', 'win-x64', 'linux-x64'])"),
-    ('apps/desktop/scripts/desktop-auto-update-environment.d.mts',
+    ('apps/desktop-publisher/src/desktop-auto-update-environment.d.mts',
      "export type DesktopAutoUpdateTarget = 'mac-arm64' | 'mac-x64' | 'win-x64'",
      "export type DesktopAutoUpdateTarget = 'mac-arm64' | 'mac-x64' | 'win-x64' | 'linux-x64'"),
     ('apps/desktop/scripts/package-target.ts',
@@ -110,12 +113,14 @@ EDITS = [
     ('apps/desktop/scripts/desktop-package-environment.d.mts',
      "  target: { platform: 'win32' | 'darwin', arch: string },",
      "  target: { platform: 'win32' | 'darwin' | 'linux', arch: string },"),
-    ('apps/desktop/scripts/desktop-release-store.ts',
+    # Since 0.2.3-alpha.1 these schemas live in desktop-publisher, but the
+    # type link survives: retain-desktop-ci.ts passes the widened
+    # DesktopAutoUpdateTarget into the routing and retained-source schemas,
+    # so the host typecheck rejects our union unless both accept linux-x64.
+    ('apps/desktop-publisher/src/desktop-release-store.ts',
      "  target: z.enum(['mac-arm64', 'mac-x64', 'win-x64']),",
      "  target: z.enum(['mac-arm64', 'mac-x64', 'win-x64', 'linux-x64']),"),
-    # The machine-routes schema must accept the widened DesktopAutoUpdateTarget
-    # (used by retain-desktop-ci.ts) or the host typecheck rejects our union.
-    ('apps/desktop/scripts/desktop-publish-targets.ts',
+    ('apps/desktop-publisher/src/desktop-publish-targets.ts',
      "const targetSchema = z.enum(['mac-arm64', 'mac-x64', 'win-x64'])",
      "const targetSchema = z.enum(['mac-arm64', 'mac-x64', 'win-x64', 'linux-x64'])"),
     ('apps/desktop/scripts/desktop-upload-plan.ts',
@@ -266,6 +271,10 @@ def main() -> int:
     drift = []
     for rel, old, new in EDITS:
         path = CLONE / rel
+        if not path.exists():
+            drift.append(rel)
+            print(f'DRIFT in {rel}: file no longer exists upstream', file=sys.stderr)
+            continue
         text = path.read_text()
         if new in text and old not in text:
             continue  # already applied
